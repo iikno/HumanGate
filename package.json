@@ -1,0 +1,15 @@
+﻿{
+  "name": "humangate-monorepo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm --filter @iikno/humangate build && pnpm -r test",
+    "type-check": "pnpm --filter @iikno/humangate build && pnpm -r type-check"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

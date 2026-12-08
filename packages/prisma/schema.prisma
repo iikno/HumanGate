@@ -1,0 +1,48 @@
+// Reference models for @iikno/humangate-prisma. Copy them into your own schema.prisma.
+// Names are free: the stores take the model delegate (prisma.agentKey, prisma.agentProposal), not a model name.
+//
+// JSON is stored as text on purpose, so the same models work on SQLite, MySQL and PostgreSQL.
+// On MySQL add `@db.Text` (or `@db.LongText`) to args, proposedBy, decidedBy, result, error and metadata:
+// a plain String there is VARCHAR(191) and will truncate real payloads.
+
+model AgentKey {
+  id           String    @id @default(uuid())
+  /// SHA-256 of the secret. The secret itself is shown once and never stored.
+  hash         String    @unique
+  /// First chars of the secret, safe to display so people can tell keys apart.
+  displayPrefix String
+  role         String
+  tenantId     String?
+  /// Id of the person who created the key; a key can never exceed that person's role.
+  createdBy    String
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  lastUsedAt   DateTime?
+  /// JSON object as text, e.g. {"replyDirect":true}.
+  metadata     String?
+  createdAt    DateTime  @default(now())
+}
+
+model AgentProposal {
+  id         String    @id
+  tool       String
+  /// JSON as text.
+  args       String
+  /// JSON Actor as text.
+  proposedBy String
+  tenantId   String?
+  /// PENDING | APPROVED | REJECTED | EXECUTED | FAILED | EXPIRED
+  status     String
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime?
+  /// JSON {type,id} as text.
+  decidedBy  String?
+  decidedAt  DateTime?
+  reason     String?
+  /// JSON as text.
+  result     String?
+  error      String?
+
+  // "Pending proposals of this tenant", newest first.
+  @@index([tenantId, status, createdAt])
+}

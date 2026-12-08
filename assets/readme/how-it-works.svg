@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-labelledby="t d">
+  <title id="t">How humangate works</title>
+  <desc id="d">An agent request passes a key check, a rate limit, a role filter and the approval gate. If the tool needs approval a PENDING proposal is created; a person approves it and it runs as the agent, or rejects it and nothing runs. Every step writes an audit event.</desc>
+  <defs>
+    <style>
+      .sans{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+      .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    </style>
+  </defs>
+  <rect width="1200" height="600" rx="24" fill="#0E1116"/>
+  <rect x="0.5" y="0.5" width="1199" height="599" rx="23.5" fill="none" stroke="#2A323E"/>
+
+  <g id="stages" class="sans" text-anchor="middle">
+    <g fill="#151A22" stroke="#2A323E">
+      <rect x="48" y="52" width="196" height="104" rx="12"/>
+      <rect x="275" y="52" width="196" height="104" rx="12"/>
+      <rect x="502" y="52" width="196" height="104" rx="12"/>
+      <rect x="729" y="52" width="196" height="104" rx="12"/>
+      <rect x="956" y="52" width="196" height="104" rx="12" stroke="#F5B544" stroke-width="2.5" fill="#F5B544" fill-opacity="0.08"/>
+    </g>
+    <g font-size="26" font-weight="700" fill="#E8EDF2">
+      <text x="146" y="98">Agent</text>
+      <text x="373" y="98">Key check</text>
+      <text x="600" y="98">Rate limit</text>
+      <text x="827" y="98">Role filter</text>
+      <text x="1054" y="98" fill="#F5B544">Approval gate</text>
+    </g>
+    <g class="mono" font-size="18" fill="#8B96A5">
+      <text x="146" y="132">Bearer hg_…</text>
+      <text x="373" y="132">SHA-256 lookup</text>
+      <text x="600" y="132">per key · 429</text>
+      <text x="827" y="132">can(role, perm)</text>
+      <text x="1054" y="132">requiresApproval</text>
+    </g>
+    <g stroke="#8B96A5" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M248 104H271M265 97l7 7-7 7"/>
+      <path d="M475 104H498M492 97l7 7-7 7"/>
+      <path d="M702 104H725M719 97l7 7-7 7"/>
+      <path d="M929 104H952M946 97l7 7-7 7"/>
+    </g>
+  </g>
+
+  <g id="branch">
+    <path d="M1054 160V204H146V246" fill="none" stroke="#F5B544" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M139 238l7 8 7-8" fill="none" stroke="#F5B544" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="600" y="192" class="sans" font-size="22" fill="#F5B544" text-anchor="middle">tool needs approval: nothing runs yet</text>
+  </g>
+
+  <g id="lifecycle" class="sans" text-anchor="middle">
+    <g fill="#151A22">
+      <rect x="48" y="252" width="250" height="104" rx="12" stroke="#F5B544" stroke-width="2.5"/>
+      <rect x="332" y="252" width="250" height="104" rx="12" stroke="#2A323E"/>
+      <rect x="616" y="252" width="250" height="104" rx="12" stroke="#4FD18B" stroke-width="2.5"/>
+      <rect x="900" y="252" width="252" height="104" rx="12" stroke="#4FD18B" stroke-width="2.5" fill="#4FD18B" fill-opacity="0.10"/>
+    </g>
+    <g font-size="26" font-weight="700">
+      <text x="173" y="298" fill="#F5B544">PENDING</text>
+      <text x="457" y="298" fill="#E8EDF2">Person decides</text>
+      <text x="741" y="298" fill="#4FD18B">APPROVED</text>
+      <text x="1026" y="298" fill="#4FD18B">EXECUTED</text>
+    </g>
+    <g class="mono" font-size="18" fill="#8B96A5">
+      <text x="173" y="332">returns proposal_id</text>
+      <text x="457" y="332">same tenant + perm</text>
+      <text x="741" y="332">atomic, once only</text>
+      <text x="1026" y="332">runs as the agent</text>
+    </g>
+    <g stroke="#8B96A5" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M302 304H328M322 297l7 7-7 7"/>
+      <path d="M586 304H612M606 297l7 7-7 7"/>
+      <path d="M870 304H896M890 297l7 7-7 7"/>
+    </g>
+  </g>
+
+  <g id="reject">
+    <path d="M457 360V396" stroke="#F07178" stroke-width="2.5" fill="none"/>
+    <path d="M450 389l7 8 7-8" fill="none" stroke="#F07178" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="332" y="402" width="250" height="70" rx="12" fill="#F07178" fill-opacity="0.10" stroke="#F07178" stroke-width="2.5"/>
+    <text x="457" y="432" class="sans" font-size="24" font-weight="700" fill="#F07178" text-anchor="middle">REJECTED</text>
+    <text x="457" y="460" class="mono" font-size="18" fill="#8B96A5" text-anchor="middle">nothing runs</text>
+  </g>
+
+  <g id="audit">
+    <rect x="48" y="506" width="1104" height="62" rx="12" fill="#151A22" stroke="#2A323E"/>
+    <rect x="48" y="506" width="8" height="62" rx="4" fill="#F5B544"/>
+    <text x="80" y="545" class="sans" font-size="24" font-weight="700" fill="#E8EDF2">Audit</text>
+    <text x="170" y="545" class="mono" font-size="20" fill="#8B96A5">proposal.created · proposal.approved · tool.executed</text>
+  </g>
+</svg>

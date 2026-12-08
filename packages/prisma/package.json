@@ -1,0 +1,56 @@
+{
+  "name": "@iikno/humangate-prisma",
+  "version": "0.1.0",
+  "description": "Prisma stores for humangate: persist agent API keys and approval proposals in SQLite, MySQL or PostgreSQL.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iikno/HumanGate.git",
+    "directory": "packages/prisma"
+  },
+  "homepage": "https://github.com/iikno/HumanGate#readme",
+  "bugs": {
+    "url": "https://github.com/iikno/HumanGate/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema.prisma": "./schema.prisma"
+  },
+  "files": [
+    "dist",
+    "schema.prisma",
+    "README.md"
+  ],
+  "keywords": [
+    "prisma",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "human-in-the-loop",
+    "approval",
+    "guardrails"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "type-check": "prisma generate && tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@iikno/humangate": "workspace:^"
+  },
+  "devDependencies": {
+    "@prisma/adapter-libsql": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "prisma": "7.10.1",
+    "zod": "^4.6.7"
+  }
+}
