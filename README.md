@@ -109,6 +109,8 @@ export class AppModule {}
 Agents connect to `POST /mcp` with `Authorization: Bearer hg_…`. Create a key with `generateApiKey()` from `@iikno/humangate`, store only `hash`, and show `secret` to the person once.
 
 > If your tools need services that also inject the Gate, declare them with `@AgentTool` instead of `tools:` in `forRootAsync`. The Gate then does not depend on those services, so there is no circular dependency.
+>
+> To use a provider's injected services in the approval rule, write a regular function: `@RequiresApproval(function (this: PostsService, args) { return this.policy.needsReview(args) })`.
 
 **2. Let your people decide.** humangate does not authenticate people. You mount the endpoint behind your own auth and hand the gate an `Actor`:
 
@@ -203,7 +205,7 @@ On MySQL/PostgreSQL with native `Json` columns and your own ids: `new PrismaAppr
 
 ## Status
 
-Published on npm (`0.1.1`). Extracted from a private multi-tenant NestJS app (social media management) and integrated back into it. The API may change before 1.0. 46 tests pass (30 core, 6 NestJS, 10 Prisma).
+Published on npm (`0.1.2`). Extracted from a private multi-tenant NestJS app (social media management) and integrated back into it. The API may change before 1.0. 47 tests pass (30 core, 7 NestJS, 10 Prisma).
 
 ## License
 

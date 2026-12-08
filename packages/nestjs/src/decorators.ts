@@ -17,6 +17,8 @@ export const AgentTool = (o: AgentToolOptions): MethodDecorator => SetMetadata(A
 /**
  * A person must approve every call before the method runs.
  * Pass a function to decide per call, e.g. `RequiresApproval((_, { actor }) => !actor.metadata?.replyDirect)`.
+ * With a regular `function`, `this` is the provider instance, so you can use its injected services:
+ * `RequiresApproval(function (this: PostsService, args) { return this.policy.needsReview(args) })`.
  */
 export const RequiresApproval = (when: ToolDefinition<any>['requiresApproval'] = true): MethodDecorator => SetMetadata(REQUIRES_APPROVAL, when);
 

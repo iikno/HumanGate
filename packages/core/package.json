@@ -1,6 +1,6 @@
 {
   "name": "@iikno/humangate",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Human-in-the-loop guardrails for AI agents over MCP: scoped API keys, rate limits, role-filtered tools, approval gates and audit trail.",
   "license": "MIT",
   "repository": {

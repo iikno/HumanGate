@@ -28,7 +28,8 @@ export class AgentToolExplorer implements OnModuleInit {
         const approval = this.reflector.get<ToolDefinition<any>['requiresApproval'] | undefined>(REQUIRES_APPROVAL, fn);
         this.gate.add({
           ...meta,
-          ...(approval !== undefined && { requiresApproval: approval }),
+          // Bind a function rule to the provider so `this` reaches its injected services (no-op for arrows).
+          ...(approval !== undefined && { requiresApproval: typeof approval === 'function' ? approval.bind(instance) : approval }),
           run: (args, ctx) => (instance[method] as (...a: unknown[]) => unknown).call(instance, args, ctx),
         });
         n++;

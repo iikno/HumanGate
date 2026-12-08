@@ -37,4 +37,6 @@ Agents connect to `POST /mcp` with `Authorization: Bearer hg_...`. People approv
 
 If your tools need services that also inject the Gate, declare them with `@AgentTool` instead of `tools:` in `forRootAsync`; otherwise the Gate, the tool service and the Gate-injecting service form a circular dependency.
 
+To use a provider's injected services in the approval rule, write a regular function: `@RequiresApproval(function (this: PostsService, args) { return this.policy.needsReview(args) })`.
+
 Full docs: https://github.com/iikno/HumanGate#readme

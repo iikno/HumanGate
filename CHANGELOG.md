@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+### Fixed
+- `@RequiresApproval(fn)` (and `AgentToolOptions.requiresApproval`) is now bound to the provider instance, so a regular `function` can use `this` to reach injected services. Arrow functions behave as before.
+
 ## 0.1.1
 
 ### Added

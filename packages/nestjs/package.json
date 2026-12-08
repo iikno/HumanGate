@@ -1,6 +1,6 @@
 {
   "name": "@iikno/humangate-nestjs",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "NestJS adapter for humangate: expose your app to AI agents over MCP with scoped keys, rate limits, role-filtered tools and human approval.",
   "license": "MIT",
   "repository": {
