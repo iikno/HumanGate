@@ -13,9 +13,13 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24 # bundles npm >= 11.5.1, required for trusted publishing
+          node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+          # no registry-url: it writes an .npmrc with a placeholder _authToken that shadows OIDC
+      - name: Upgrade npm (trusted publishing needs >= 11.5.1)
+        run: |
+          npm install -g npm@latest
+          npm --version
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm type-check
