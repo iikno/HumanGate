@@ -53,6 +53,22 @@ export async function handleMcpRequest(
   info: McpServerInfo = { name: 'humangate', version: '0.1.0' },
   onInternalError?: (tool: string, err: unknown) => void,
 ) {
+  // Hidden tools are not registered, so the SDK would answer "unknown tool" with 200 and the denial would never be audited.
+  // Route calls to tools that exist but are denied through the gate: it audits `tool.denied` and throws 403.
+  // A batch with any denied call is refused whole (403), so a denied call can't be smuggled next to allowed ones.
+  const denied: ReturnType<typeof toErrorPayload>[] = [];
+  for (const m of Array.isArray(body) ? body : [body]) {
+    const msg = m as { method?: unknown; params?: { name?: unknown; arguments?: unknown } } | null;
+    if (msg?.method !== 'tools/call' || typeof msg.params?.name !== 'string' || !gate.isDenied(actor, msg.params.name)) continue;
+    denied.push(await gate.call(actor, msg.params.name, msg.params.arguments).then(() => ({ status: 500, error: 'Internal error' }), toErrorPayload));
+  }
+  const [first] = denied;
+  if (first) {
+    res.statusCode = first.status;
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify(first));
+    return;
+  }
   const server = createMcpServer(gate, actor, info, onInternalError);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => {

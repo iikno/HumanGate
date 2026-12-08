@@ -7,7 +7,7 @@ import { AgentToolExplorer } from './explorer.js';
 import { HUMANGATE_GATE, HUMANGATE_OPTIONS, type HumanGateOptions } from './tokens.js';
 
 /** The MCP endpoint (POST for JSON-RPC, GET for SSE), protected by AgentKeyGuard. */
-function mcpController(path: string): Type {
+function mcpController(path: string, decorators: ClassDecorator[]): Type {
   @Controller(path)
   @UseGuards(AgentKeyGuard)
   class McpController {
@@ -24,6 +24,7 @@ function mcpController(path: string): Type {
     @Post() post(@Req() req: any, @Res() res: any) { return this.handle(req, res); }
     @Get() get(@Req() req: any, @Res() res: any) { return this.handle(req, res); }
   }
+  for (const d of decorators) d(McpController);
   return McpController;
 }
 
@@ -37,26 +38,28 @@ const gateProvider: Provider = {
 export interface HumanGateAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
   /** The route must be known before the factory runs. Default 'mcp'; `false` = no controller. */
   path?: string | false;
+  /** Applied to the generated controller; like `path`, it must be known before the factory runs. */
+  controllerDecorators?: ClassDecorator[];
   inject?: any[];
-  useFactory: (...args: any[]) => Omit<HumanGateOptions, 'path'> | Promise<Omit<HumanGateOptions, 'path'>>;
+  useFactory: (...args: any[]) => Omit<HumanGateOptions, 'path' | 'controllerDecorators'> | Promise<Omit<HumanGateOptions, 'path' | 'controllerDecorators'>>;
 }
 
 export class HumanGateModule {
   static forRoot(options: HumanGateOptions): DynamicModule {
-    return this.build({ provide: HUMANGATE_OPTIONS, useValue: options }, options.path, []);
+    return this.build({ provide: HUMANGATE_OPTIONS, useValue: options }, options.path, [], options.controllerDecorators);
   }
 
   /** Use it when your stores need other providers (Prisma, Redis...). */
   static forRootAsync(o: HumanGateAsyncOptions): DynamicModule {
-    return this.build({ provide: HUMANGATE_OPTIONS, inject: o.inject ?? [], useFactory: async (...a: any[]) => ({ ...(await o.useFactory(...a)), path: o.path }) }, o.path, o.imports ?? []);
+    return this.build({ provide: HUMANGATE_OPTIONS, inject: o.inject ?? [], useFactory: async (...a: any[]) => ({ ...(await o.useFactory(...a)), path: o.path }) }, o.path, o.imports ?? [], o.controllerDecorators);
   }
 
-  private static build(options: Provider, path: string | false | undefined, imports: NonNullable<ModuleMetadata['imports']>): DynamicModule {
+  private static build(options: Provider, path: string | false | undefined, imports: NonNullable<ModuleMetadata['imports']>, decorators: ClassDecorator[] = []): DynamicModule {
     return {
       module: HumanGateModule,
       global: true,
       imports: [DiscoveryModule, ...imports],
-      controllers: path === false ? [] : [mcpController(path ?? 'mcp')],
+      controllers: path === false ? [] : [mcpController(path ?? 'mcp', decorators)],
       providers: [options, gateProvider, AgentKeyGuard, AgentToolExplorer],
       exports: [HUMANGATE_GATE, HUMANGATE_OPTIONS, AgentKeyGuard],
     };

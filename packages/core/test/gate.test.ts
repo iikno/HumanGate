@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -205,12 +206,12 @@ describe('gate', () => {
     await expect(gate.approve(r.proposalId, human('ADMIN'))).resolves.toMatchObject({ status: 'FAILED', error: 'network' });
   });
 
-  it('wrap() runs around every execution, also after approval', async () => {
+  it('wrap() runs around the agent call and again around the approved execution', async () => {
     const seen: string[] = [];
     const gate = createGate({ tools, can, approvals: new MemoryApprovalStore(), wrap: async (actor, fn) => { seen.push(`${actor.type}:${actor.tenantId}`); return fn(); } });
     const r = (await gate.call(agent('ADMIN'), 'post_publish', { text: 'w' })) as { proposalId: string };
     await gate.approve(r.proposalId, human('ADMIN'));
-    expect(seen).toEqual(['agent:t1']);
+    expect(seen).toEqual(['agent:t1', 'agent:t1']);
   });
 
   it('a broken audit sink never breaks the tool', async () => {
@@ -218,5 +219,67 @@ describe('gate', () => {
     const gate = createGate({ tools, can, approvals: new MemoryApprovalStore(), audit: { record: () => { throw new Error('db down'); } }, onAuditError });
     await expect(gate.call(agent('VIEWER'), 'posts_list', {})).resolves.toMatchObject({ status: 'executed' });
     expect(onAuditError).toHaveBeenCalledOnce();
+  });
+});
+
+describe('wrap scope', () => {
+  const als = new AsyncLocalStorage<string>();
+  const seen: Record<string, (string | undefined)[]> = {};
+  const mark = (where: string) => (seen[where] ??= []).push(als.getStore());
+
+  function wrapped() {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const inner = new MemoryApprovalStore();
+    const approvals = {
+      create: (p: Parameters<typeof inner.create>[0]) => (mark('create'), inner.create(p)),
+      get: inner.get.bind(inner), list: inner.list.bind(inner),
+      transition: (...a: Parameters<typeof inner.transition>) => (mark(`transition:${a[2]}`), inner.transition(...a)),
+    };
+    const audit = { record: async () => void mark('audit') };
+    const gate = createGate({
+      can, approvals, audit,
+      wrap: (a, fn) => als.run(`ctx-${a.id}`, fn),
+      tools: [defineTool({
+        name: 'maybe', description: 'x', permission: 'comments.reply', input: z.object({ text: z.string() }),
+        requiresApproval: (a) => (mark('requiresApproval'), a.text === 'gate'),
+        run: () => (mark('run'), 'ok'),
+      })],
+    });
+    return gate;
+  }
+
+  it('encloses requiresApproval, the store and the audit for an agent call', async () => {
+    const gate = wrapped();
+    await gate.call(agent('ADMIN'), 'maybe', { text: 'gate' });
+    await gate.call(agent('ADMIN'), 'maybe', { text: 'go' });
+    expect(Object.keys(seen).sort()).toEqual(['audit', 'create', 'requiresApproval', 'run']);
+    for (const v of Object.values(seen)) expect(new Set(v)).toEqual(new Set(['ctx-key-ADMIN']));
+  });
+
+  it('encloses denial audit and the approved execution (run, audit, transition) with the agent, not the approver', async () => {
+    const gate = wrapped();
+    await expect(gate.call(agent('VIEWER'), 'maybe', { text: 'x' })).rejects.toMatchObject({ status: 403 });
+    expect(seen.audit).toEqual(['ctx-key-VIEWER']);
+    const r = await gate.call(agent('ADMIN'), 'maybe', { text: 'gate' });
+    for (const k of Object.keys(seen)) delete seen[k];
+    await gate.approve((r as { proposalId: string }).proposalId, human('ADMIN'));
+    expect(seen.run).toEqual(['ctx-key-ADMIN']);
+    expect(seen['transition:EXECUTED']).toEqual(['ctx-key-ADMIN']);
+    expect(seen['transition:APPROVED']).toEqual([undefined]); // the person's own context
+    expect(seen.audit).toEqual([undefined, 'ctx-key-ADMIN']); // proposal.approved (person), tool.executed (agent)
+  });
+});
+
+describe('tenant-scoped get', () => {
+  it('MemoryApprovalStore hides other tenants and passes the approver tenant from the gate', async () => {
+    const { gate, approvals } = setup();
+    const r = (await gate.call(agent('ADMIN'), 'post_publish', { text: 'hi' })) as { proposalId: string };
+    expect(await approvals.get(r.proposalId, 't2')).toBeNull();
+    expect((await approvals.get(r.proposalId, 't1'))?.id).toBe(r.proposalId);
+    expect((await approvals.get(r.proposalId))?.id).toBe(r.proposalId);
+    const spy = vi.spyOn(approvals, 'get');
+    await expect(gate.approve(r.proposalId, human('ADMIN', { tenantId: 't2' }))).rejects.toMatchObject({ status: 404 });
+    await expect(gate.proposal(r.proposalId, human('ADMIN', { tenantId: 't2' }))).rejects.toMatchObject({ status: 404 });
+    expect(spy.mock.calls).toEqual([[r.proposalId, 't2'], [r.proposalId, 't2']]);
   });
 });

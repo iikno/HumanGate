@@ -171,6 +171,8 @@ const approvals = new PrismaApprovalStore(prisma.agentProposal); // approve/reje
 const keyStore = new PrismaKeyStore(prisma.agentKey);
 ```
 
+On MySQL/PostgreSQL with native `Json` columns and your own ids: `new PrismaApprovalStore(prisma.agentProposal, { json: 'native', id: uuidv7 })`. `PrismaKeyStore` accepts `metadata` as text or as an object.
+
 ## Packages
 
 | Package | For |
@@ -182,7 +184,7 @@ const keyStore = new PrismaKeyStore(prisma.agentKey);
 <details>
 <summary>All module options</summary>
 
-`keyStore`, `can`, `approvals` are required. Optional: `audit`, `rateLimiter` (default 60 requests per minute per key, in memory), `prefix` (default `hg_`), `path` (default `mcp`, `false` to mount it yourself), `server`, `tools`, `wrap`, `approvalPermission`, `proposalTtlMs` (default 7 days). Use `HumanGateModule.forRootAsync` when your stores need other providers.
+`keyStore`, `can`, `approvals` are required. Optional: `audit`, `rateLimiter` (default 60 requests per minute per key, in memory), `prefix` (default `hg_`), `path` (default `mcp`, `false` to mount it yourself), `server`, `tools`, `controllerDecorators` (decorators for the generated `/mcp` controller, e.g. `[SetMetadata('isPublic', true)]`; with `forRootAsync` pass it next to `path`), `wrap`, `approvalPermission`, `proposalTtlMs` (default 7 days). Use `HumanGateModule.forRootAsync` when your stores need other providers.
 
 </details>
 
@@ -190,12 +192,14 @@ const keyStore = new PrismaKeyStore(prisma.agentKey);
 
 - Implement `ApprovalStore.transition` as compare-and-set (`UPDATE … WHERE id = ? AND status = ?`) and check the affected row count.
 - Use `RedisRateLimiter` when you run more than one instance.
-- Use `wrap` to restore your request context (tenant, correlation id) for tools that run later, after approval.
-- If your app has a global auth guard for people, mark the MCP route public for it. `AgentKeyGuard` replaces it there.
+- Use `wrap` to restore your request context (tenant, correlation id). It encloses the whole agent-side call (`requiresApproval`, proposal creation, execution, audit) and, after approval, the tool run, its audit and the state change, as the proposing agent. The person's own approve/reject steps run in the caller's context.
+- If your app has a global auth guard for people, mark the MCP route public for it with `controllerDecorators` (e.g. `[SetMetadata('isPublic', true)]` or your `@Public()`). `AgentKeyGuard` replaces it there.
+- Over MCP, calling a tool the agent's role cannot use answers `403` (audited as `tool.denied`); a batch containing such a call is refused whole. Tools that do not exist keep the normal JSON-RPC "unknown tool" error.
+- A custom `ApprovalStore.get(id, tenantId?)` should filter by `tenantId` in the query when it is given.
 
 ## Status
 
-`0.1.0`, not published yet. Extracted from a production multi-tenant NestJS app; the API may change before 1.0. 28 tests pass (24 core, 4 NestJS).
+`0.1.0`, not published yet. Extracted from a production multi-tenant NestJS app; the API may change before 1.0. 45 tests pass (30 core, 5 NestJS, 10 Prisma).
 
 ## License
 

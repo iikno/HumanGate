@@ -19,6 +19,12 @@ export interface HumanGateOptions {
   prefix?: string;
   /** Route of the MCP endpoint. Default 'mcp'. Set `false` to mount it yourself. */
   path?: string | false;
+  /**
+   * Decorators applied to the generated MCP controller class, e.g. `[Public()]` or `[SetMetadata('isPublic', true)]`
+   * so a global auth guard lets agent traffic through to AgentKeyGuard. Must be known before the module is built,
+   * so with `forRootAsync` pass it next to `path`, not from the factory.
+   */
+  controllerDecorators?: ClassDecorator[];
   /** Name and version the MCP server reports. */
   server?: { name: string; version: string };
   /** Tools defined as plain objects (in addition to @AgentTool methods). */

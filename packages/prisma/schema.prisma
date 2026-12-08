@@ -4,6 +4,10 @@
 // JSON is stored as text on purpose, so the same models work on SQLite, MySQL and PostgreSQL.
 // On MySQL add `@db.Text` (or `@db.LongText`) to args, proposedBy, decidedBy, result, error and metadata:
 // a plain String there is VARCHAR(191) and will truncate real payloads.
+//
+// Native Json alternative (MySQL/PostgreSQL): type args, proposedBy, decidedBy, result (and AgentKey.metadata) as
+// Json/Json? and build the store with `new PrismaApprovalStore(prisma.agentProposal, { json: 'native' })`.
+// Ids default to crypto.randomUUID(); pass `{ id: () => uuidv7() }` to change that.
 
 model AgentKey {
   id           String    @id @default(uuid())

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import { Body, Controller, Injectable, Module, Param, Post, type INestApplication } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { Body, Controller, Injectable, Module, Param, Post, SetMetadata, type CanActivate, type ExecutionContext, type INestApplication } from '@nestjs/common';
+import { APP_GUARD, NestFactory, Reflector } from '@nestjs/core';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
@@ -25,12 +25,25 @@ class PostsService {
 
 /** Your own endpoint for people. In a real app it sits behind your user auth guard. */
 @Controller('proposals')
+@SetMetadata('isPublic', true)
 class ProposalsController {
   constructor(@InjectGate() private gate: Gate) {}
   @Post(':id/approve') approve(@Param('id') id: string, @Body() b: { userId: string }) {
     const human: Actor = { type: 'human', id: b.userId, role: 'ADMIN', tenantId: 't1' };
     return this.gate.approve(id, human);
   }
+}
+
+/** A typical app-wide auth guard: everything is closed unless marked public. */
+@Injectable()
+class GlobalAuthGuard implements CanActivate {
+  constructor(private reflector: Reflector) {}
+  canActivate(ctx: ExecutionContext) { return this.reflector.get<boolean>('isPublic', ctx.getClass()) === true; }
+}
+
+@Controller('closed')
+class ClosedController {
+  @Post() nope() { return 'secret'; }
 }
 
 const admin = generateApiKey('acme_');
@@ -55,9 +68,10 @@ beforeAll(async () => {
       prefix: 'acme_',
       rateLimiter: new MemoryRateLimiter({ limit: 5 }),
       server: { name: 'test', version: '0.0.0' },
+      controllerDecorators: [SetMetadata('isPublic', true)],
     })],
-    controllers: [ProposalsController],
-    providers: [PostsService],
+    controllers: [ProposalsController, ClosedController],
+    providers: [PostsService, { provide: APP_GUARD, useClass: GlobalAuthGuard }],
   })
   class AppModule {}
   app = await NestFactory.create(AppModule, { logger: false });
@@ -107,4 +121,9 @@ it('rate limits per key with Retry-After', async () => {
   for (let i = 0; i < 5 && last.status !== 429; i++) last = await rpc(viewer.secret, 'tools/list');
   expect(last.status).toBe(429);
   expect(Number(last.headers.get('retry-after'))).toBeGreaterThan(0);
+});
+
+it('controllerDecorators let /mcp through an app-wide guard that closes everything else', async () => {
+  expect((await fetch(`${base}/closed`, { method: 'POST' })).status).toBe(403);
+  expect((await rpc(admin.secret, 'tools/list')).status).toBe(200);
 });

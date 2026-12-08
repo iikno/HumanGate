@@ -37,7 +37,10 @@ export interface GateOptions {
   approvals: ApprovalStore;
   audit?: AuditSink;
   /**
-   * Wraps every tool execution, both direct and after approval.
+   * Wraps the whole agent-side flow in one context: permission check, `requiresApproval`, proposal creation,
+   * tool execution and their audit events. After approval it wraps the tool run, its audit and the state
+   * transition, with the proposing agent as `actor`. Human operations (the rest of approve/reject, pending,
+   * proposal) run in the caller's own context, which is already the request's.
    * Use it to restore your request context, e.g. an AsyncLocalStorage with the tenant.
    */
   wrap?: <T>(actor: Actor, fn: () => Promise<T>) => Promise<T>;
@@ -77,6 +80,12 @@ export class Gate {
     return [...this.tools.values()].filter((t) => this.allowed(actor, t.permission));
   }
 
+  /** True when the tool exists but this actor's role cannot use it (MCP uses it to route the call through the denial path). */
+  isDenied(actor: Actor, name: string) {
+    const t = this.tools.get(name);
+    return !!t && !this.allowed(actor, t.permission);
+  }
+
   private allowed(actor: Actor, permission: string | undefined) {
     return !permission || this.o.can(actor.role, permission);
   }
@@ -104,39 +113,41 @@ export class Gate {
   }
 
   /** The agent's entry point: runs the tool now, or turns it into a proposal. */
-  async call(actor: Actor, name: string, rawArgs: unknown): Promise<CallResult> {
-    const t = this.tool(name);
-    if (!this.allowed(actor, t.permission)) {
-      await this.log({ action: 'tool.denied', actor: actorRef(actor), tool: name });
-      throw new HumanGateError(`Role ${actor.role} cannot use ${name}`, 403, 'forbidden');
-    }
-    const args = this.parse(t, rawArgs);
-    const ctx: ToolContext = { actor };
-    const needs = typeof t.requiresApproval === 'function' ? await t.requiresApproval(args, ctx) : !!t.requiresApproval;
+  call(actor: Actor, name: string, rawArgs: unknown): Promise<CallResult> {
+    return this.wrap(actor, async () => {
+      const t = this.tool(name);
+      if (!this.allowed(actor, t.permission)) {
+        await this.log({ action: 'tool.denied', actor: actorRef(actor), tool: name });
+        throw new HumanGateError(`Role ${actor.role} cannot use ${name}`, 403, 'forbidden');
+      }
+      const args = this.parse(t, rawArgs);
+      const ctx: ToolContext = { actor };
+      const needs = typeof t.requiresApproval === 'function' ? await t.requiresApproval(args, ctx) : !!t.requiresApproval;
 
-    if (needs) {
-      const p = await this.o.approvals.create({
-        tool: name, args, proposedBy: actor, tenantId: actor.tenantId,
-        expiresAt: this.ttl === null ? null : new Date(Date.now() + this.ttl),
-      });
-      await this.log({ action: 'proposal.created', actor: actorRef(actor), tool: name, proposalId: p.id, args });
-      return { status: 'pending_approval', proposalId: p.id, message: 'Waiting for a person to approve it. Do not retry.' };
-    }
+      if (needs) {
+        const p = await this.o.approvals.create({
+          tool: name, args, proposedBy: actor, tenantId: actor.tenantId,
+          expiresAt: this.ttl === null ? null : new Date(Date.now() + this.ttl),
+        });
+        await this.log({ action: 'proposal.created', actor: actorRef(actor), tool: name, proposalId: p.id, args });
+        return { status: 'pending_approval', proposalId: p.id, message: 'Waiting for a person to approve it. Do not retry.' } as const;
+      }
 
-    try {
-      const result = await this.wrap(actor, async () => t.run(args, ctx));
-      await this.log({ action: 'tool.executed', actor: actorRef(actor), tool: name, args, result });
-      return { status: 'executed', result };
-    } catch (e) {
-      await this.log({ action: 'tool.failed', actor: actorRef(actor), tool: name, args, error: errorMessage(e) });
-      throw e;
-    }
+      try {
+        const result = await t.run(args, ctx);
+        await this.log({ action: 'tool.executed', actor: actorRef(actor), tool: name, args, result });
+        return { status: 'executed', result } as const;
+      } catch (e) {
+        await this.log({ action: 'tool.failed', actor: actorRef(actor), tool: name, args, error: errorMessage(e) });
+        throw e;
+      }
+    });
   }
 
   /** Loads a proposal and checks the person may decide on it. */
   private async decidable(id: string, approver: Actor) {
     if (approver.type === 'agent') throw new HumanGateError('Agents cannot approve or reject proposals', 403, 'agent_cannot_decide');
-    const p = await this.o.approvals.get(id);
+    const p = await this.o.approvals.get(id, approver.tenantId);
     if (!p || (p.tenantId !== undefined && p.tenantId !== approver.tenantId)) throw new HumanGateError('Proposal not found', 404, 'not_found');
     const t = this.tool(p.tool);
     const perm = this.o.approvalPermission ? this.o.approvalPermission(t) : t.permission;
@@ -158,16 +169,18 @@ export class Gate {
     await this.log({ action: 'proposal.approved', actor: actorRef(approver), tool: p.tool, proposalId: id, proposedBy: { type: p.proposedBy.type, id: p.proposedBy.id }, ...(reason && { reason }) });
 
     const ctx: ToolContext = { actor: p.proposedBy, approval: { proposalId: id, approvedBy: who } };
-    try {
-      const args = this.parse(t, p.args);
-      const result = await this.wrap(p.proposedBy, async () => t.run(args, ctx));
-      await this.log({ action: 'tool.executed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, args, result });
-      return (await this.o.approvals.transition(id, 'APPROVED', 'EXECUTED', { result })) ?? { ...p, status: 'EXECUTED', result };
-    } catch (e) {
-      const error = errorMessage(e);
-      await this.log({ action: 'proposal.failed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, error });
-      return (await this.o.approvals.transition(id, 'APPROVED', 'FAILED', { error })) ?? { ...p, status: 'FAILED', error };
-    }
+    return this.wrap(p.proposedBy, async () => {
+      try {
+        const args = this.parse(t, p.args);
+        const result = await t.run(args, ctx);
+        await this.log({ action: 'tool.executed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, args, result });
+        return (await this.o.approvals.transition(id, 'APPROVED', 'EXECUTED', { result })) ?? { ...p, status: 'EXECUTED' as const, result };
+      } catch (e) {
+        const error = errorMessage(e);
+        await this.log({ action: 'proposal.failed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, error });
+        return (await this.o.approvals.transition(id, 'APPROVED', 'FAILED', { error })) ?? { ...p, status: 'FAILED' as const, error };
+      }
+    });
   }
 
   /** A person rejects: nothing runs. */
@@ -186,7 +199,7 @@ export class Gate {
 
   /** Read one proposal (tenant-checked). Agents can use it to check on what they proposed. */
   async proposal(id: string, viewer: Actor) {
-    const p = await this.o.approvals.get(id);
+    const p = await this.o.approvals.get(id, viewer.tenantId);
     if (!p || (p.tenantId !== undefined && p.tenantId !== viewer.tenantId)) throw new HumanGateError('Proposal not found', 404, 'not_found');
     return p;
   }

@@ -67,9 +67,63 @@ describe('PrismaKeyStore', () => {
     });
     expect(await keys.findByHash(k.hash)).toMatchObject({ id: row.id, role: 'EDITOR', tenantId: 't1', createdBy: 'u1', metadata: { replyDirect: true } });
     expect(await keys.findByHash('missing')).toBeNull();
+    // A native Json column hands back an object instead of text.
+    const native = new PrismaKeyStore({ findUnique: async (a: any) => ({ ...(await prisma.agentKey.findUnique(a)), metadata: { replyDirect: true } }) } as any);
+    expect((await native.findByHash(k.hash))?.metadata).toEqual({ replyDirect: true });
     const at = new Date();
     await keys.touch(row.id, at);
     expect((await prisma.agentKey.findUnique({ where: { id: row.id } }))?.lastUsedAt?.getTime()).toBe(at.getTime());
+  });
+});
+
+describe('tenant-scoped get', () => {
+  it('hides other tenants rows in the query but keeps tenantless ones visible', async () => {
+    const mine = await store.create(proposal());
+    const theirs = await store.create(proposal({ tenantId: 't2' }));
+    const open = await store.create(proposal({ tenantId: undefined }));
+    expect((await store.get(mine.id, 't1'))?.id).toBe(mine.id);
+    expect(await store.get(theirs.id, 't1')).toBeNull();
+    expect((await store.get(open.id, 't1'))?.id).toBe(open.id);
+    expect((await store.get(theirs.id))?.id).toBe(theirs.id);
+  });
+});
+
+// Simulates a native Json column on top of the SQLite text model: the wrapper refuses strings for JSON fields (what a
+// double-encoding bug would send) and serialises/parses objects itself. It proves the store's contract, not Prisma's Json handling.
+const JSON_FIELDS = ['args', 'proposedBy', 'decidedBy', 'result'];
+const toRow = (d: any) => Object.fromEntries(Object.entries(d).map(([k, v]) => {
+  if (JSON_FIELDS.includes(k) && v !== undefined) {
+    if (typeof v === 'string') throw new Error(`${k} was double-encoded`);
+    return [k, JSON.stringify(v)];
+  }
+  return [k, v];
+}));
+const fromRow = (r: any) => r && Object.fromEntries(Object.entries(r).map(([k, v]) => [k, JSON_FIELDS.includes(k) && typeof v === 'string' ? JSON.parse(v) : v]));
+const nativeModel = {
+  create: async (a: any) => fromRow(await prisma.agentProposal.create({ data: toRow(a.data) as any })),
+  findUnique: async (a: any) => fromRow(await prisma.agentProposal.findUnique(a)),
+  findMany: async (a: any) => (await prisma.agentProposal.findMany(a)).map(fromRow),
+  updateMany: (a: any) => prisma.agentProposal.updateMany({ where: a.where, data: toRow(a.data) as any }),
+};
+
+describe('PrismaApprovalStore options', () => {
+  it('uses the custom id generator', async () => {
+    const custom = new PrismaApprovalStore(prisma.agentProposal, { id: () => 'prop-0001' });
+    expect((await custom.create(proposal())).id).toBe('prop-0001');
+  });
+
+  it('json: native passes objects through and reads objects back', async () => {
+    const native = new PrismaApprovalStore(nativeModel, { json: 'native' });
+    const p = await native.create(proposal());
+    expect(p).toMatchObject({ args: { text: 'hi' }, proposedBy: agent });
+    const done = await native.transition(p.id, 'PENDING', 'APPROVED', { decidedBy: { type: 'human', id: 'u2' } });
+    expect(done).toMatchObject({ status: 'APPROVED', decidedBy: { type: 'human', id: 'u2' } });
+    expect(await native.transition(p.id, 'APPROVED', 'EXECUTED', { result: { sent: true } })).toMatchObject({ result: { sent: true } });
+    expect((await native.list({ status: 'EXECUTED' }))[0]).toMatchObject({ args: { text: 'hi' }, proposedBy: agent });
+  });
+
+  it('text mode against a native column is double-encoded, which is what json: native avoids', async () => {
+    await expect(new PrismaApprovalStore(nativeModel).create(proposal())).rejects.toThrow('double-encoded');
   });
 });
 

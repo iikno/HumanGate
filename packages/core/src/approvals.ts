@@ -33,7 +33,12 @@ export interface ListProposalsQuery {
  */
 export interface ApprovalStore {
   create(p: Omit<Proposal, 'id' | 'status' | 'createdAt'>): Promise<Proposal>;
-  get(id: string): Promise<Proposal | null>;
+  /**
+   * Optional `tenantId` scopes the lookup: return null when the proposal belongs to a different tenant
+   * (a proposal without tenant stays visible). Optional, not required, so internal/admin code can still read unscoped;
+   * the Gate always passes the caller's tenant so SQL stores can filter in the query instead of after the fetch.
+   */
+  get(id: string, tenantId?: string): Promise<Proposal | null>;
   transition(id: string, from: ProposalStatus, to: ProposalStatus, patch?: Partial<Proposal>): Promise<Proposal | null>;
   list(q?: ListProposalsQuery): Promise<Proposal[]>;
 }
@@ -47,8 +52,9 @@ export class MemoryApprovalStore implements ApprovalStore {
     return structuredClone(full);
   }
 
-  async get(id: string) {
+  async get(id: string, tenantId?: string) {
     const p = this.items.get(id);
+    if (p && tenantId !== undefined && p.tenantId !== undefined && p.tenantId !== tenantId) return null;
     return p ? structuredClone(p) : null;
   }
 
