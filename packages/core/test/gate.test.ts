@@ -156,7 +156,7 @@ describe('gate', () => {
     expect(published).toEqual(['Hola']);
     expect(audit.events.map((e) => e.action)).toEqual(['proposal.created', 'proposal.approved', 'tool.executed']);
     // The execution is attributed to the agent that proposed it, approved by the person.
-    expect(audit.events[2]).toMatchObject({ actor: { type: 'agent', id: 'key-ADMIN' }, proposalId: id });
+    expect(audit.events[2]).toMatchObject({ actor: { type: 'agent', id: 'key-ADMIN' }, proposalId: id, approvedBy: { type: 'human', id: 'user-ADMIN' } });
   });
 
   it('cannot approve twice (atomic transition)', async () => {
@@ -201,9 +201,11 @@ describe('gate', () => {
 
   it('a failing tool marks the proposal FAILED instead of losing it', async () => {
     const approvals = new MemoryApprovalStore();
-    const gate = createGate({ can, approvals, tools: [defineTool({ name: 'boom', description: 'fails', requiresApproval: true, run: () => { throw new Error('network'); } })] });
+    const audit = new MemoryAuditSink();
+    const gate = createGate({ can, approvals, audit, tools: [defineTool({ name: 'boom', description: 'fails', requiresApproval: true, run: () => { throw new Error('network'); } })] });
     const r = (await gate.call(agent('ADMIN'), 'boom', {})) as { proposalId: string };
     await expect(gate.approve(r.proposalId, human('ADMIN'))).resolves.toMatchObject({ status: 'FAILED', error: 'network' });
+    expect(audit.events.at(-1)).toMatchObject({ action: 'proposal.failed', approvedBy: { type: 'human', id: 'user-ADMIN' } });
   });
 
   it('wrap() runs around the agent call and again around the approved execution', async () => {

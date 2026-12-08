@@ -18,6 +18,8 @@ export interface AuditEvent {
   proposalId?: string;
   /** For approvals: who originally proposed it. */
   proposedBy?: Pick<Actor, 'type' | 'id'>;
+  /** On the execution events of an approved proposal (`tool.executed`, `proposal.failed`): the person who approved it. */
+  approvedBy?: Pick<Actor, 'type' | 'id'>;
   args?: unknown;
   result?: unknown;
   error?: string;

@@ -1,7 +1,7 @@
 {
   "name": "@iikno/humangate-prisma",
-  "version": "0.1.0",
-  "description": "Prisma stores for humangate: persist agent API keys and approval proposals in SQLite, MySQL or PostgreSQL.",
+  "version": "0.1.1",
+  "description": "Prisma stores for humangate: persist agent API keys and approval proposals. Tested on SQLite; the schema is portable to MySQL and PostgreSQL.",
   "license": "MIT",
   "repository": {
     "type": "git",

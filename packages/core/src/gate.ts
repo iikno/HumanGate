@@ -173,11 +173,11 @@ export class Gate {
       try {
         const args = this.parse(t, p.args);
         const result = await t.run(args, ctx);
-        await this.log({ action: 'tool.executed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, args, result });
+        await this.log({ action: 'tool.executed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, approvedBy: who, args, result });
         return (await this.o.approvals.transition(id, 'APPROVED', 'EXECUTED', { result })) ?? { ...p, status: 'EXECUTED' as const, result };
       } catch (e) {
         const error = errorMessage(e);
-        await this.log({ action: 'proposal.failed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, error });
+        await this.log({ action: 'proposal.failed', actor: actorRef(p.proposedBy), tool: p.tool, proposalId: id, approvedBy: who, error });
         return (await this.o.approvals.transition(id, 'APPROVED', 'FAILED', { error })) ?? { ...p, status: 'FAILED' as const, error };
       }
     });

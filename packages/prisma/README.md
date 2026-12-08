@@ -1,6 +1,6 @@
 # @iikno/humangate-prisma
 
-Prisma-backed `KeyStore` and `ApprovalStore` for [humangate](https://github.com/iikno/HumanGate#readme), on SQLite, MySQL or PostgreSQL. Approve/reject is a compare-and-set `UPDATE`, so two people can never decide the same proposal.
+Prisma-backed `KeyStore` and `ApprovalStore` for [humangate](https://github.com/iikno/HumanGate#readme), tested on SQLite, with a schema portable to MySQL and PostgreSQL. Approve/reject is a compare-and-set `UPDATE`, so two people can never decide the same proposal.
 
 ```bash
 pnpm add @iikno/humangate-prisma @iikno/humangate

@@ -1,11 +1,22 @@
 # Changelog
 
+## 0.1.1
+
+### Added
+- `AuditEvent.approvedBy`: set on the execution events of an approved proposal (`tool.executed`, `proposal.failed`) so you do not have to re-audit who approved.
+
+### Docs
+- Declare tools with `@AgentTool` (not `tools:` in `forRootAsync`) when they depend on services that inject the Gate; a NestJS test reproduces that shape without a circular dependency.
+- Key ceiling: `assertRoleCeiling()` lets you guarantee a key never outranks its creator; call it when you create keys.
+- Prisma stores are tested on SQLite; the schema is portable to MySQL and PostgreSQL.
+- README: npm status, accurate origin of the library, working `PrismaKeyStore` snippet, tenant-mismatch `404`, Prisma npm badge.
+
 ## 0.1.0
 
 First release. Three packages, all ESM, MIT.
 
 ### `@iikno/humangate`
-- Agent API keys (`generateApiKey`, `hashApiKey`, `authenticate`): SHA-256 hashed, role, tenant, expiry, revocation; a key cannot outrank its creator.
+- Agent API keys (`generateApiKey`, `hashApiKey`, `authenticate`): SHA-256 hashed, role, tenant, expiry, revocation. `assertRoleCeiling()` lets you guarantee a key never outranks its creator (call it when you create keys).
 - Rate limiting: `MemoryRateLimiter` and `RedisRateLimiter` (falls back to memory with a cooldown).
 - `Gate`: role-filtered tools, zod input validation, approval gate (`requiresApproval` as boolean or per-call function), atomic approve/reject, execution as the proposing agent.
 - Approvals: `ApprovalStore` interface and `MemoryApprovalStore`.
@@ -22,6 +33,6 @@ First release. Three packages, all ESM, MIT.
 - Automatic discovery of `@AgentTool` methods. Re-exports core.
 
 ### `@iikno/humangate-prisma`
-- `PrismaKeyStore` and `PrismaApprovalStore` (compare-and-set transitions) for SQLite, MySQL and PostgreSQL.
+- `PrismaKeyStore` and `PrismaApprovalStore` (compare-and-set transitions) (tested on SQLite; schema portable to MySQL and PostgreSQL).
 - `PrismaApprovalStore` options `{ id, json: 'text' | 'native' }` (custom ids, native `Json` columns); `PrismaKeyStore` accepts `metadata` as text or object; `get` filters by tenant in the query.
 - Reference `schema.prisma` with `AgentKey` and `AgentProposal` models.

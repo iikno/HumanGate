@@ -25,7 +25,7 @@ export class PostsService {
     HumanGateModule.forRoot({
       keyStore, // findByHash(hash) => AgentKey | null
       can: (role, permission) => rolePermissions[role]?.includes(permission) ?? false,
-      approvals: new MemoryApprovalStore(), // use a persistent ApprovalStore in production
+      approvals: new MemoryApprovalStore(), // demo only: use PrismaApprovalStore from @iikno/humangate-prisma in production
     }),
   ],
   providers: [PostsService],
@@ -34,5 +34,7 @@ export class AppModule {}
 ```
 
 Agents connect to `POST /mcp` with `Authorization: Bearer hg_...`. People approve through your own endpoints using `@InjectGate()`. Requires Node 20+, NestJS 10+, zod 4. ESM only.
+
+If your tools need services that also inject the Gate, declare them with `@AgentTool` instead of `tools:` in `forRootAsync`; otherwise the Gate, the tool service and the Gate-injecting service form a circular dependency.
 
 Full docs: https://github.com/iikno/HumanGate#readme

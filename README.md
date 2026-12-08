@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@iikno/humangate"><img src="https://img.shields.io/npm/v/@iikno/humangate?label=%40iikno%2Fhumangate" alt="npm version of @iikno/humangate"></a>
   <a href="https://www.npmjs.com/package/@iikno/humangate-nestjs"><img src="https://img.shields.io/npm/v/@iikno/humangate-nestjs?label=%40iikno%2Fhumangate-nestjs" alt="npm version of @iikno/humangate-nestjs"></a>
+  <a href="https://www.npmjs.com/package/@iikno/humangate-prisma"><img src="https://img.shields.io/npm/v/@iikno/humangate-prisma?label=%40iikno%2Fhumangate-prisma" alt="npm version of @iikno/humangate-prisma"></a>
   <a href="https://github.com/iikno/HumanGate/actions/workflows/ci.yml"><img src="https://github.com/iikno/HumanGate/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
@@ -37,7 +38,7 @@ Each step leaves a JSON audit event you can drop into your own activity table (v
 ```json
 { "at": "2026-12-08T15:02:11.482Z", "action": "proposal.created", "actor": { "type": "agent", "id": "key_42", "role": "editor", "tenantId": "acme" }, "tool": "post_publish", "proposalId": "9b1e0c52-…", "args": { "id": "3f2a…" } }
 { "at": "2026-12-08T15:09:40.107Z", "action": "proposal.approved", "actor": { "type": "human", "id": "user_7", "role": "admin", "tenantId": "acme" }, "tool": "post_publish", "proposalId": "9b1e0c52-…", "proposedBy": { "type": "agent", "id": "key_42" } }
-{ "at": "2026-12-08T15:09:40.131Z", "action": "tool.executed", "actor": { "type": "agent", "id": "key_42", "role": "editor", "tenantId": "acme" }, "tool": "post_publish", "proposalId": "9b1e0c52-…", "result": { "ok": true } }
+{ "at": "2026-12-08T15:09:40.131Z", "action": "tool.executed", "actor": { "type": "agent", "id": "key_42", "role": "editor", "tenantId": "acme" }, "tool": "post_publish", "proposalId": "9b1e0c52-…", "approvedBy": { "type": "human", "id": "user_7" }, "result": { "ok": true } }
 ```
 
 Once a person approves, the tool runs **as the agent** that proposed it, with `ctx.approval.approvedBy` set to the person.
@@ -50,17 +51,15 @@ Once a person approves, the tool runs **as the agent** that proposed it, with `c
 
 | Piece | What it does |
 |---|---|
-| **Agent keys** | `Bearer hg_…` keys stored only as SHA-256, with role, tenant, expiry and revocation. The secret is shown once. A key can never outrank the person who created it. |
+| **Agent keys** | `Bearer hg_…` keys stored only as SHA-256, with role, tenant, expiry and revocation. The secret is shown once. `assertRoleCeiling()` lets you guarantee a key never outranks its creator; call it when you create keys (humangate does not create them for you). |
 | **Rate limit** | Per key, fixed window, `Retry-After` on 429. Redis with automatic in-memory fallback. |
 | **Role-filtered tools** | Agents only *see* the tools their role allows. Reuse your RBAC with one `can(role, permission)` function. Input is validated with zod. |
 | **Approval gate** | `requiresApproval` is a boolean or a per-call function. A person approves (it runs, as the agent) or rejects (nothing runs). The decision is atomic, so nobody approves twice. |
 | **Audit trail** | One JSON event per call, proposal and decision, with `actor.type` of `agent`, `human` or `system`. A failing sink never breaks a tool call. |
 
-Hard rules the code enforces: agents can never approve or reject (`403 agent_cannot_decide`), and an approver must be in the same tenant and hold the tool's permission.
+Hard rules the code enforces: agents can never approve or reject (`403 agent_cannot_decide`), and an approver must be in the same tenant and hold the tool's permission (a tenant mismatch answers `404`, so it looks like "not found").
 
 ## Quick start (NestJS)
-
-> Not on npm yet. These commands work once `0.1.0` is published.
 
 ```bash
 pnpm add @iikno/humangate-nestjs zod @modelcontextprotocol/sdk reflect-metadata
@@ -74,6 +73,7 @@ Peer dependencies: Node 20+, NestJS 10+, zod 4, `@modelcontextprotocol/sdk` 1.20
 import { Injectable, Module } from '@nestjs/common';
 import { z } from 'zod';
 import { AgentTool, HumanGateModule, MemoryApprovalStore, RequiresApproval, type ToolContext } from '@iikno/humangate-nestjs';
+import { PrismaKeyStore } from '@iikno/humangate-prisma';
 
 @Injectable()
 export class PostsService {
@@ -96,10 +96,9 @@ const rolePermissions: Record<string, string[]> = { editor: ['posts.publish'], a
 @Module({
   imports: [
     HumanGateModule.forRoot({
-      // Return { id, role, tenantId, createdBy, expiresAt, revokedAt, metadata } or null.
-      keyStore: { findByHash: (hash) => prisma.agentKey.findUnique({ where: { hash } }) },
+      keyStore: new PrismaKeyStore(prisma.agentKey), // or your own { findByHash(hash) => AgentKey | null }
       can: (role, permission) => rolePermissions[role]?.includes(permission) ?? false,
-      approvals: new MemoryApprovalStore(), // implement ApprovalStore on your DB in production
+      approvals: new MemoryApprovalStore(), // demo only: use PrismaApprovalStore (see below) in production
     }),
   ],
   providers: [PostsService],
@@ -109,11 +108,14 @@ export class AppModule {}
 
 Agents connect to `POST /mcp` with `Authorization: Bearer hg_…`. Create a key with `generateApiKey()` from `@iikno/humangate`, store only `hash`, and show `secret` to the person once.
 
+> If your tools need services that also inject the Gate, declare them with `@AgentTool` instead of `tools:` in `forRootAsync`. The Gate then does not depend on those services, so there is no circular dependency.
+
 **2. Let your people decide.** humangate does not authenticate people. You mount the endpoint behind your own auth and hand the gate an `Actor`:
 
 ```ts
 import { Controller, Param, Post } from '@nestjs/common';
 import { Gate, InjectGate } from '@iikno/humangate-nestjs';
+// CurrentUser and User are your app's own auth decorator and user type, not part of humangate.
 
 @Controller('proposals')
 export class ProposalsController {
@@ -162,6 +164,8 @@ await handleMcpRequest(gate, actor, req, res, body);
 
 ## Persistence with Prisma
 
+Tested on SQLite; the schema is portable to MySQL and PostgreSQL (use `json: 'native'` with `Json` columns, or `@db.Text` on text columns, as documented in the schema).
+
 Copy the `AgentKey` and `AgentProposal` models from [`packages/prisma/schema.prisma`](packages/prisma/schema.prisma) into your schema, migrate, then pass the model delegates (any model names work):
 
 ```ts
@@ -179,7 +183,7 @@ On MySQL/PostgreSQL with native `Json` columns and your own ids: `new PrismaAppr
 |---|---|
 | [`@iikno/humangate`](packages/core) | Framework-agnostic: keys, rate limits, approvals, audit, `Gate`, and `@iikno/humangate/mcp` for the stateless Streamable HTTP handler. Zero runtime dependencies. |
 | [`@iikno/humangate-nestjs`](packages/nestjs) | NestJS module with `@AgentTool()`, `@RequiresApproval()`, `@InjectGate()`, `@CurrentAgent()` and the key guard. Re-exports core. |
-| [`@iikno/humangate-prisma`](packages/prisma) | `PrismaApprovalStore` and `PrismaKeyStore` for SQLite, MySQL or PostgreSQL, plus reference `schema.prisma` models. |
+| [`@iikno/humangate-prisma`](packages/prisma) | `PrismaApprovalStore` and `PrismaKeyStore` (tested on SQLite, schema portable to MySQL and PostgreSQL), plus reference `schema.prisma` models. |
 
 <details>
 <summary>All module options</summary>
@@ -199,7 +203,7 @@ On MySQL/PostgreSQL with native `Json` columns and your own ids: `new PrismaAppr
 
 ## Status
 
-`0.1.0`, not published yet. Extracted from a production multi-tenant NestJS app; the API may change before 1.0. 45 tests pass (30 core, 5 NestJS, 10 Prisma).
+Published on npm (`0.1.1`). Extracted from a private multi-tenant NestJS app (social media management) and integrated back into it. The API may change before 1.0. 46 tests pass (30 core, 6 NestJS, 10 Prisma).
 
 ## License
 
