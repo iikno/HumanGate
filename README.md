@@ -43,6 +43,12 @@ Each step leaves a JSON audit event you can drop into your own activity table (v
 
 Once a person approves, the tool runs **as the agent** that proposed it, with `ctx.approval.approvedBy` set to the person.
 
+<p align="center">
+  <img src="./assets/readme/demo.gif" width="100%" alt="Terminal recording of the example: an agent lists its tools and reads orders, asks to refund an order and gets pending_approval, a person approves it over HTTP, the refund runs as the agent, and the audit log shows proposal.created, proposal.approved and tool.executed.">
+</p>
+
+That is the real output of [`examples/nest-basic`](./examples/nest-basic): run `pnpm --filter nest-basic demo` after cloning.
+
 ## How it works
 
 <p align="center">
@@ -215,4 +221,4 @@ Published on npm (`0.1.2`). Extracted from a private multi-tenant NestJS app (so
 
 ### En español
 
-humangate deja que agentes de IA trabajen en tu aplicación sin darles las llaves de la casa. Incluye claves para agentes con rol y caducidad, límite de peticiones, herramientas filtradas por rol, una compuerta de aprobación humana y bitácora en JSON. Si una herramienta requiere aprobación, el agente recibe `pending_approval` y no se ejecuta nada hasta que una persona la apruebe; entonces corre con la identidad del agente. Contribuciones e issues en español son bienvenidos.
+humangate deja que agentes de IA trabajen en tu aplicación sin darles las llaves de la casa. Incluye claves para agentes con rol y caducidad, límite de peticiones, herramientas filtradas por rol, una compuerta de aprobación humana y bitácora en JSON. Si una herramienta requiere aprobación, el agente recibe `pending_approval` y no se ejecuta nada hasta que una persona la apruebe; entonces corre con la identidad del agente. Hay un ejemplo ejecutable en [`examples/nest-basic`](./examples/nest-basic). Contribuciones e issues en español son bienvenidos.

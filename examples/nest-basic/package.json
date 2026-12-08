@@ -1,0 +1,25 @@
+{
+  "name": "nest-basic",
+  "private": true,
+  "type": "module",
+  "description": "Runnable humangate example: an AI agent proposes a refund over MCP, a person approves it.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "pnpm build && node dist/server.js",
+    "agent": "node dist/agent.js",
+    "demo": "pnpm build && node dist/demo.js",
+    "test": "pnpm build && vitest run",
+    "type-check": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@iikno/humangate": "workspace:^",
+    "@iikno/humangate-nestjs": "workspace:^",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  }
+}

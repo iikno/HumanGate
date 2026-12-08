@@ -5,8 +5,8 @@
   "packageManager": "pnpm@12.25.1",
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm --filter @iikno/humangate build && pnpm -r test",
-    "type-check": "pnpm --filter @iikno/humangate build && pnpm -r type-check"
+    "test": "pnpm --filter @iikno/humangate --filter @iikno/humangate-nestjs build && pnpm -r test",
+    "type-check": "pnpm --filter @iikno/humangate --filter @iikno/humangate-nestjs build && pnpm -r type-check"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
