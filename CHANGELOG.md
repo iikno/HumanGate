@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+### Fixed
+- Add a `default` export condition (same file as `import`) to every package so CommonJS consumers on Node >= 22.12 can `require()` them instead of failing with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Packages stay ESM.
+
 ## 0.1.2
 
 ### Fixed

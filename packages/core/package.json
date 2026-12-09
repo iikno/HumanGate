@@ -1,6 +1,6 @@
 {
   "name": "@iikno/humangate",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Human-in-the-loop guardrails for AI agents over MCP: scoped API keys, rate limits, role-filtered tools, approval gates and audit trail.",
   "license": "MIT",
   "repository": {
@@ -18,11 +18,13 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./mcp": {
       "types": "./dist/mcp.d.ts",
-      "import": "./dist/mcp.js"
+      "import": "./dist/mcp.js",
+      "default": "./dist/mcp.js"
     }
   },
   "files": [
